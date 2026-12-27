@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- 안경의 파일 서버만 평문 HTTP 를 허용한다. -->
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">192.168.169.1</domain>
+    </domain-config>
+</network-security-config>
