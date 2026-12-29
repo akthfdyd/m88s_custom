@@ -67,10 +67,25 @@ class AudioOut(context: Context) {
         var pending = ByteArray(0)
         var written = 0L
         var drainedAt = 0L
+        var head = 0
+        var headMovedAt = 0L
         while (running) {
             val now = SystemClock.elapsedRealtime()
             val open = track
-            val drained = open == null || (pending.isEmpty() && open.playbackHeadPosition >= written)
+            val position = open?.playbackHeadPosition ?: 0
+            val drained = open == null || (pending.isEmpty() && position >= written)
+            // 재생이 멈춘 채로 두면 계속 "소리 나는 중"이 되어 마이크가 막힌다. 장치를 새로 연다.
+            if (drained || position != head) {
+                head = position
+                headMovedAt = now
+            } else if (now - headMovedAt > STALL_MS) {
+                Log.w("M88", "audio out stalled")
+                track?.release()
+                track = null
+                current = null
+                pending = ByteArray(0)
+                continue
+            }
             if (!drained) {
                 drainedAt = 0
                 synchronized(heard) { heard[current!!.ordinal] = now }
@@ -95,6 +110,12 @@ class AudioOut(context: Context) {
                 if (sent > 0) {
                     written += sent / 2
                     pending = pending.copyOfRange(sent, pending.size)
+                } else if (sent < 0) {
+                    Log.w("M88", "audio out write $sent")
+                    track?.release()
+                    track = null
+                    current = null
+                    pending = ByteArray(0)
                 }
             }
             Thread.sleep(10)
@@ -112,6 +133,7 @@ class AudioOut(context: Context) {
 
         private const val RATE = 24000
         private const val ECHO_TAIL_MS = 1200
+        private const val STALL_MS = 3_000L
 
         /** 출력을 바꾸기 전에 기다리는 시간. 블루투스에 남은 소리(약 0.7초)가 잘리지 않게 한다. */
         private const val SWITCH_MS = 800

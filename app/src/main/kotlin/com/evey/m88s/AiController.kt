@@ -135,14 +135,19 @@ class AiController(private val context: Context, private val main: Handler, priv
     private fun abort(message: String) {
         Glasses.add(message)
         stop()
-        main.post { glasses.speak(glasses.text(R.string.ai_error)) {} }
+        beep(ToneGenerator.TONE_SUP_ERROR, 700)
+        main.postDelayed({ glasses.speak(glasses.text(R.string.ai_error)) {} }, 800)
     }
 
-    private fun beep() {
+    private fun beep(type: Int = ToneGenerator.TONE_PROP_BEEP, ms: Int = 150) {
         val tone = ToneGenerator(AudioManager.STREAM_MUSIC, 70)
-        tone.startTone(ToneGenerator.TONE_PROP_BEEP, 150)
-        main.postDelayed({ tone.release() }, 400)
+        tone.startTone(type, ms)
+        main.postDelayed({ tone.release() }, ms + 250L)
     }
+
+    /** 화면을 보지 않아도 알 수 있게 소리로 알린다. */
+    private fun linkChanged(lost: Boolean) =
+        if (lost) beep(ToneGenerator.TONE_SUP_ERROR, 500) else beep(ToneGenerator.TONE_PROP_ACK, 300)
 
     private fun prompt() = glasses.text(R.string.ai_system)
 
@@ -284,6 +289,10 @@ class AiController(private val context: Context, private val main: Handler, priv
             onTranscript = { fromUser, text -> transcript(AiMode.LIVE, "live", fromUser, text) },
             onTurnComplete = { Chat.endTurn("live") },
             onFailed = { if (id == run) abort(it) },
+            onLink = { if (id == run) linkChanged(it) },
+            onReset = { photoCalls.clear() },
+            log = Glasses::add,
+            watchResponse = true,
             onToolCall = { call, name, args ->
                 if (id != run) return@LiveSession
                 Glasses.add("tool $name")
@@ -414,6 +423,8 @@ class AiController(private val context: Context, private val main: Handler, priv
             onTranscript = { fromUser, text -> transcript(kind, dest.name, fromUser, text) },
             onTurnComplete = { Chat.endTurn(dest.name) },
             onFailed = { if (id == run) abort(it) },
+            onLink = { if (id == run) linkChanged(it) },
+            log = Glasses::add,
         )
         session = live
         live.connect()
@@ -451,6 +462,8 @@ class AiController(private val context: Context, private val main: Handler, priv
                 },
                 onTurnComplete = { Chat.endTurn(dest.name) },
                 onFailed = { if (id == run) abort(it) },
+                onLink = { if (id == run) linkChanged(it) },
+                log = Glasses::add,
             )
         }
         toMe = connect(settings.myLanguage, Dest.GLASSES, showInput = true)

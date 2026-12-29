@@ -24,6 +24,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import java.time.LocalTime
@@ -48,6 +49,9 @@ class GlassesService : Service(), GlassesLink {
         getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "m88s:import")
     }
     private var ai: AiController? = null
+    /** 블루투스가 끊겨 꺼진 AI 기능. 곧 다시 붙으면 켠다. */
+    private var resumeMode: AiMode? = null
+    private var droppedAt = 0L
     private var onMic: ((ByteArray) -> Unit)? = null
     private var onPhoto: ((ByteArray?) -> Unit)? = null
     private var onSpoken: (() -> Unit)? = null
@@ -349,6 +353,10 @@ class GlassesService : Service(), GlassesLink {
                 g.requestMtu(512)
             } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
                 Glasses.add(text(R.string.log_dropped, status))
+                ai?.mode?.takeIf { it != AiMode.VISION && it != AiMode.MEMO }?.let {
+                    resumeMode = it
+                    droppedAt = SystemClock.elapsedRealtime()
+                }
                 main.postDelayed({ if (g === gatt) connect() }, 3000)
             }
         }
@@ -386,6 +394,9 @@ class GlassesService : Service(), GlassesLink {
             send(23, 0)  // 배터리
             send(64, 0)  // 미디어 개수
             send(69, 0)  // 상태
+            resumeMode?.also { resumeMode = null }
+                ?.takeIf { SystemClock.elapsedRealtime() - droppedAt < RESUME_WAIT_MS }
+                ?.let { ai?.start(it) }
         }
 
         override fun onCharacteristicWrite(g: BluetoothGatt, c: BluetoothGattCharacteristic, status: Int) =
@@ -431,6 +442,7 @@ class GlassesService : Service(), GlassesLink {
         const val IMPORT = "com.evey.m88s.IMPORT"
         const val EXTRA_MODE = "mode"
         private const val ANSWER = "answer"
+        private const val RESUME_WAIT_MS = 60_000L
 
         private fun uuid(short: String) = UUID.fromString("0000$short-0000-1000-8000-00805f9b34fb")
         private val SERVICE = uuid("aa12")
