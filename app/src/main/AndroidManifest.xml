@@ -18,7 +18,7 @@
         </intent>
     </queries>
 
-    <application android:label="M88S" android:allowBackup="false" android:networkSecurityConfig="@xml/network_security" android:theme="@style/Theme.M88S">
+    <application android:label="M88S" android:icon="@mipmap/ic_launcher" android:allowBackup="false" android:networkSecurityConfig="@xml/network_security" android:theme="@style/Theme.M88S">
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
